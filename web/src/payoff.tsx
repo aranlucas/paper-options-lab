@@ -5,7 +5,8 @@ import { num, usd } from "./types";
 type PayoffProps = { candidate: Candidate; spot: number };
 
 export default function Payoff({ candidate: c, spot }: PayoffProps) {
-  const [value, setValue] = useState(spot);
+  const [settlement, setSettlement] = useState<number>();
+  const value = settlement ?? spot;
   const data = c.payoff;
   const first = data?.at(0);
   const last = data?.at(-1);
@@ -91,7 +92,7 @@ export default function Payoff({ candidate: c, spot }: PayoffProps) {
         max={xmax}
         step=".1"
         value={value}
-        onChange={(e) => setValue(Number(e.target.value))}
+        onChange={(e) => setSettlement(Number(e.target.value))}
       />
       <p className="fine">
         The slider changes a hypothetical terminal value, not a forecast or a historical result.

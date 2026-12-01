@@ -1,29 +1,10 @@
-import type { FormEvent } from "react";
-import { useEffect, useRef, useState } from "react";
-import Inspector from "./inspector";
-import SpreadTable from "./spread-table";
+import { useRef } from "react";
 import Ledger from "./ledger";
-import type { Analysis, Dataset, Scenario } from "./types";
+import RiskBudget from "./risk-budget";
+import SpreadComparison from "./spread-comparison";
+import type { Analysis, Dataset } from "./types";
 import { num, reason } from "./types";
-import { apiError, parseAnalysis, parseDataset, parseScenarios } from "./parse-data";
-
-type Controls = {
-  quantity: number;
-  max_loss_per_position: number;
-  max_portfolio_risk: number;
-  max_positions: number;
-  fee_per_contract: number;
-  slippage_points: number;
-};
-
-const defaults: Controls = {
-  quantity: 1,
-  max_loss_per_position: 500,
-  max_portfolio_risk: 1500,
-  max_positions: 3,
-  fee_per_contract: 0.65,
-  slippage_points: 0.02,
-};
+import { useWorkspace } from "./use-workspace";
 
 function download(name: string, data: Dataset | Analysis | undefined) {
   const url = URL.createObjectURL(
@@ -38,211 +19,27 @@ function download(name: string, data: Dataset | Analysis | undefined) {
 }
 
 export default function App() {
-  const [scenarios, setScenarios] = useState<Scenario[]>([]);
-  const [scenario, setScenario] = useState("rally");
-  const [dataset, setDataset] = useState<Dataset>();
-  const [at, setAt] = useState("");
-  const [controls, setControls] = useState(defaults);
-  const [analysis, setAnalysis] = useState<Analysis>();
-  const [selected, setSelected] = useState("");
-  const [kind, setKind] = useState("all");
-  const [showRejected, setShowRejected] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
   const file = useRef<HTMLInputElement>(null);
-  const generation = useRef(0);
-  const fixtureRequest = useRef<AbortController | null>(null);
-  const request = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    const abort = new AbortController();
-
-    async function loadScenarios() {
-      const response = await fetch("/api/scenarios", { signal: abort.signal });
-
-      if (!response.ok) {
-        throw new Error("Unable to load scenarios");
-      }
-
-      const catalog = parseScenarios(await response.text());
-
-      if (!abort.signal.aborted) {
-        setScenarios(catalog);
-      }
-    }
-
-    loadScenarios().catch((failure) => {
-      if (!abort.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : "Unable to load scenarios");
-      }
-    });
-
-    return () => abort.abort();
-  }, []);
-
-  async function analyze(data: Dataset, time: string, values: Controls) {
-    request.current?.abort();
-    const abort = new AbortController();
-    request.current = abort;
-    const token = ++generation.current;
-    setLoading(true);
-    setError("");
-    setAnalysis(undefined);
-    const { quantity, ...policy } = values;
-
-    try {
-      const response = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataset: data, at: time, quantity, policy }),
-        signal: abort.signal,
-      });
-
-      const text = await response.text();
-
-      if (!response.ok) {
-        throw new Error(apiError(text, "Analysis failed"));
-      }
-
-      if (token !== generation.current) {
-        return;
-      }
-
-      const body = parseAnalysis(text);
-      setAnalysis(body);
-      setSelected(
-        body.comparison.candidates.find((c) => c.eligible)?.id ??
-          body.comparison.candidates[0]?.id ??
-          "",
-      );
-    } catch (e) {
-      if (!abort.signal.aborted && token === generation.current) {
-        setError(e instanceof Error ? e.message : "Unable to analyze data");
-      }
-    } finally {
-      if (token === generation.current) {
-        setLoading(false);
-      }
-    }
-  }
-
-  useEffect(() => {
-    if (scenario === "imported") {
-      return;
-    }
-
-    const abort = new AbortController();
-    fixtureRequest.current = abort;
-    setLoading(true);
-    setError("");
-    setAnalysis(undefined);
-    setDataset(undefined);
-    request.current?.abort();
-    const token = ++generation.current;
-
-    async function loadScenario() {
-      const response = await fetch(`/api/fixture/${scenario}`, { signal: abort.signal });
-
-      if (!response.ok) {
-        throw new Error("Unable to load scenario");
-      }
-
-      const data = parseDataset(await response.text());
-
-      if (abort.signal.aborted) {
-        return;
-      }
-
-      setDataset(data);
-
-      if (token !== generation.current) {
-        // Control edits invalidate analysis, not the selected fixture download.
-        setAt((previous) => (previous === at ? data.snapshots[0].as_of : previous));
-        setLoading(false);
-
-        return;
-      }
-
-      setAt(data.snapshots[0].as_of);
-      await analyze(data, data.snapshots[0].as_of, controls);
-    }
-
-    loadScenario().catch((failure) => {
-      if (!abort.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : "Unable to load scenario");
-        setLoading(false);
-      }
-    });
-
-    return () => abort.abort();
-    // Scenario changes preserve user cost/risk controls; submit to recompute edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenario]);
+  const {
+    scenarios,
+    scenario,
+    dataset,
+    at,
+    controls,
+    analysis,
+    selected,
+    setSelected,
+    error,
+    loading,
+    selectScenario,
+    change,
+    changeTime,
+    compare,
+    importFile,
+  } = useWorkspace();
 
   const comparison = analysis?.comparison;
-  const candidates = comparison?.candidates ?? [];
-
-  const visible = candidates.filter(
-    (c) => (kind === "all" || c.kind === kind) && (showRejected || c.eligible),
-  );
-
-  const chosen = visible.find((c) => c.id === selected) ?? visible[0];
-
-  const invalidate = () => {
-    request.current?.abort();
-    generation.current++;
-    setLoading(false);
-    setAnalysis(undefined);
-    setError("Inputs changed. Compare again to apply the new limits.");
-  };
-
-  const change = (key: keyof Controls, value: string) => {
-    invalidate();
-    setControls((previous) => ({ ...previous, [key]: Number(value) }));
-  };
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-
-    if (dataset) {
-      analyze(dataset, at, controls).catch((failure) => {
-        setError(failure instanceof Error ? failure.message : "Unable to analyze data");
-      });
-    }
-  };
-
-  async function importFile(input: File) {
-    fixtureRequest.current?.abort();
-    request.current?.abort();
-    const token = ++generation.current;
-    setAnalysis(undefined);
-    setLoading(false);
-
-    try {
-      if (input.size > 2 * 1024 * 1024) {
-        throw new Error("JSON file exceeds the 2 MiB limit.");
-      }
-
-      const text = await input.text();
-
-      if (token !== generation.current) {
-        return;
-      }
-
-      const data = parseDataset(text);
-      setScenario("imported");
-      setDataset(data);
-      setAt(data.snapshots[0].as_of);
-      await analyze(data, data.snapshots[0].as_of, controls);
-    } catch (e) {
-      if (token !== generation.current) {
-        return;
-      }
-
-      setError(e instanceof Error ? e.message : "Invalid JSON import");
-      setDataset(undefined);
-    }
-  }
 
   return (
     <>
@@ -280,9 +77,7 @@ export default function App() {
               const f = e.target.files?.[0];
 
               if (f) {
-                importFile(f).catch((failure) => {
-                  setError(failure instanceof Error ? failure.message : "Invalid JSON import");
-                });
+                importFile(f);
               }
 
               e.target.value = "";
@@ -308,7 +103,7 @@ export default function App() {
             <select
               aria-label="Dataset"
               value={scenario}
-              onChange={(e) => setScenario(e.target.value)}
+              onChange={(e) => selectScenario(e.target.value)}
             >
               {scenarios.map(({ id, label }) => (
                 <option key={id} value={id}>
@@ -340,101 +135,15 @@ export default function App() {
             Export dataset
           </button>
         </section>
-        <form onSubmit={submit} className="risk-controls">
-          <div className="section-title">
-            <h2>Risk budget</h2>
-            <span>Local screening rules</span>
-          </div>
-          <div className="control-grid">
-            <label>
-              Max loss / position ($)
-              <input
-                required
-                type="number"
-                min="1"
-                max="100000"
-                value={controls.max_loss_per_position}
-                onChange={(e) => change("max_loss_per_position", e.target.value)}
-              />
-            </label>
-            <label>
-              Portfolio risk cap ($)
-              <input
-                required
-                type="number"
-                min="1"
-                max="100000"
-                value={controls.max_portfolio_risk}
-                onChange={(e) => change("max_portfolio_risk", e.target.value)}
-              />
-            </label>
-            <label>
-              Position limit
-              <input
-                required
-                type="number"
-                min="1"
-                max="20"
-                step="1"
-                value={controls.max_positions}
-                onChange={(e) => change("max_positions", e.target.value)}
-              />
-            </label>
-            <label>
-              Screen quantity
-              <input
-                required
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                value={controls.quantity}
-                onChange={(e) => change("quantity", e.target.value)}
-              />
-            </label>
-            <label>
-              Fee / contract ($)
-              <input
-                required
-                type="number"
-                min="0"
-                max="100"
-                step=".01"
-                value={controls.fee_per_contract}
-                onChange={(e) => change("fee_per_contract", e.target.value)}
-              />
-            </label>
-            <label>
-              Slippage / leg (points)
-              <input
-                required
-                type="number"
-                min="0"
-                max="10"
-                step=".01"
-                value={controls.slippage_points}
-                onChange={(e) => change("slippage_points", e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="decision-row">
-            <label>
-              Decision time (ISO-8601, UTC)
-              <input
-                required
-                aria-label="Decision time"
-                value={at}
-                onChange={(e) => {
-                  invalidate();
-                  setAt(e.target.value);
-                }}
-              />
-            </label>
-            <button className="primary" type="submit" disabled={loading || !dataset}>
-              {loading ? "Computing locally…" : "Compare & replay"}
-            </button>
-          </div>
-        </form>
+        <RiskBudget
+          controls={controls}
+          at={at}
+          loading={loading}
+          disabled={loading || !dataset}
+          change={change}
+          onTimeChange={changeTime}
+          onCompare={compare}
+        />
         {error && (
           <div className="error" role="alert">
             {error.startsWith("Inputs changed")
@@ -447,67 +156,18 @@ export default function App() {
             Comparison rejected: {reason(comparison.error)}. No eligible result is available.
           </div>
         )}
-        <section className="comparison-section">
-          <div className="comparison-main">
-            <div className="section-title">
-              <div>
-                <h2>Spread comparison</h2>
-                <p className="muted">
-                  Sorted by reserved maximum loss. No expected-return ranking.
-                </p>
-              </div>
-              <div className="counts">
-                <span>{comparison?.eligible_count ?? 0} eligible</span>
-                <span>{comparison?.rejected_count ?? 0} rejected</span>
-              </div>
-            </div>
-            <div className="filters">
-              <div className="segmented" aria-label="Option type">
-                {["all", "call", "put"].map((k) => (
-                  <button
-                    type="button"
-                    key={k}
-                    onClick={() => setKind(k)}
-                    aria-pressed={kind === k}
-                    className={kind === k ? "active" : ""}
-                  >
-                    {k === "all" ? "All spreads" : `${k === "call" ? "Call" : "Put"} spreads`}
-                  </button>
-                ))}
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={showRejected}
-                  onChange={(e) => setShowRejected(e.target.checked)}
-                />
-                Show rejected
-              </label>
-            </div>
-            {loading ? (
-              <div className="loading" role="status">
-                Validating quotes and calculating bounded risks…
-              </div>
-            ) : (
-              <SpreadTable
-                candidates={visible}
-                selected={chosen?.id ?? ""}
-                onSelect={setSelected}
-              />
-            )}
-            <p className="fine table-foot">
-              Buy at ask + slippage; sell at bid − slippage. Limits: 7–60 DTE, 120s quotes, ≥100 OI,
-              ≥10 volume, ≤25% bid/ask spread. Maximum 2 spreads per position.
-            </p>
-          </div>
-          <Inspector candidate={loading ? undefined : chosen} spot={comparison?.spot ?? 100} />
-        </section>
+        <SpreadComparison
+          comparison={comparison}
+          loading={loading}
+          selected={selected}
+          onSelect={setSelected}
+        />
         {analysis && <Ledger replay={analysis.replay} />}
         {analysis && (
           <details className="rejection-log">
             <summary>Rejection log · {comparison?.rejected_count ?? 0} screened spreads</summary>
             <ul>
-              {candidates
+              {analysis.comparison.candidates
                 .filter((c) => !c.eligible)
                 .map((c) => (
                   <li key={c.id}>
