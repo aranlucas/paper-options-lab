@@ -69,7 +69,7 @@ export default function Payoff({ candidate: c, spot }: PayoffProps) {
           .toSorted((a, b) => a.value - b.value)
           .map((tick) => (
             <text key={tick.id} x={x(tick.value)} y="231" textAnchor="middle">
-              {num(tick.value, 0)}
+              {tick.value}
             </text>
           ))}
       </svg>

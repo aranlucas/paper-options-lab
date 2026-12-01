@@ -38,8 +38,7 @@ export default function SpreadTable({ candidates, selected, onSelect }: SpreadTa
                   aria-pressed={c.id === selected}
                 >
                   <strong>
-                    {c.kind === "call" ? "Call" : "Put"} {num(c.long_strike, 0)} /{" "}
-                    {num(c.short_strike, 0)}
+                    {c.kind === "call" ? "Call" : "Put"} {c.long_strike} / {c.short_strike}
                   </strong>
                   <span>
                     {c.quantity} spread · ×{c.multiplier} ·{" "}

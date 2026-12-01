@@ -18,14 +18,14 @@ export default function Inspector({ candidate: c, spot }: InspectorProps) {
     <aside className="inspector">
       <div className="section-title">
         <h2>
-          {c.kind === "call" ? "Call" : "Put"} {num(c.long_strike, 0)} / {num(c.short_strike, 0)}
+          {c.kind === "call" ? "Call" : "Put"} {c.long_strike} / {c.short_strike}
         </h2>
         <span className={`status ${c.eligible ? "eligible" : "rejected"}`}>
           {c.eligible ? "Eligible · PAPER" : "Rejected"}
         </span>
       </div>
       <p className="muted detail-sub">
-        Buy {num(c.long_strike, 0)}, sell {num(c.short_strike, 0)} · {c.quantity} × {c.multiplier} ·{" "}
+        Buy {c.long_strike}, sell {c.short_strike} · {c.quantity} × {c.multiplier} ·{" "}
         {c.exercise === "european" ? "European" : "American"}{" "}
         {c.settlement === "cash" ? "cash settlement" : "physical delivery"}
       </p>
