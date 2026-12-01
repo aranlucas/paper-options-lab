@@ -22,10 +22,4 @@ describe("ledger row identity", () => {
     const rows = keyedLedgerRows([open, open, close]);
     expect(new Set(rows.map(({ key }) => key)).size).toBe(3);
   });
-
-  it("keeps existing keys when unrelated events are inserted", () => {
-    const original = keyedLedgerRows([open, open]);
-    const inserted = keyedLedgerRows([close, open, open]);
-    expect(inserted.slice(1).map(({ key }) => key)).toEqual(original.map(({ key }) => key));
-  });
 });

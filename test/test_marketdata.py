@@ -178,11 +178,16 @@ class MarketDataTests(unittest.TestCase):
 
     def test_cli_file_size_and_utf8_are_bounded_before_json_loading(self):
         with tempfile.TemporaryDirectory() as directory:
-            path=Path(directory)/"input.json"
-            path.write_bytes(b' '*(2*1024*1024+1))
-            with self.assertRaises(InputError):read_input(path)
-            path.write_bytes(b'\xff')
-            with self.assertRaises(ValueError):read_input(path)
+            path = Path(directory) / "input.json"
+            path.write_bytes(b'{}' + b' ' * (2 * 1024 * 1024 - 2))
+            self.assertEqual(read_input(path), {})
+            with path.open("ab") as file:
+                file.write(b' ')
+            with self.assertRaisesRegex(InputError, "input exceeds 2 MiB"):
+                read_input(path)
+            path.write_bytes(b'{"name":"\xff"}')
+            with self.assertRaises(UnicodeDecodeError):
+                read_input(path)
 
 
 if __name__ == "__main__":

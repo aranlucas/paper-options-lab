@@ -16,26 +16,12 @@ class QuietHandler(Handler):
         pass
 
 
-class PortlessOriginTests(unittest.TestCase):
-    def test_unset_origin_preserves_default(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(portless_origin())
-
-    def test_exact_local_origins_and_worktrees(self):
-        for origin in (
-            "https://paper-options-lab.localhost",
-            "https://feature.paper-options-lab.localhost",
-            "http://paper-options-lab.localhost:14480",
-        ):
-            with self.subTest(origin=origin), patch.dict(os.environ, {"PORTLESS_URL": origin}):
-                self.assertEqual(portless_origin(), origin)
-
-
 class PortlessHTTPTests(unittest.TestCase):
     def setUp(self):
         self.origin = "https://feature.paper-options-lab.localhost"
         self.server = HTTPServer(("127.0.0.1", 0), QuietHandler)
-        self.server.public_origin = self.origin
+        with patch.dict(os.environ, {"PORTLESS_URL": self.origin}):
+            self.server.public_origin = portless_origin()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -82,7 +68,8 @@ class PortlessHTTPTests(unittest.TestCase):
     def test_default_loopback_still_works(self):
         status, _ = self.request()
         self.assertEqual(status, 200)
-        self.server.public_origin = None
+        with patch.dict(os.environ, {}, clear=True):
+            self.server.public_origin = portless_origin()
         status, _ = self.request(headers={"Host": urlsplit(self.origin).netloc})
         self.assertEqual(status, 403)
 
