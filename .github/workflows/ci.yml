@@ -18,9 +18,10 @@ jobs:
   ci:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 1
     env:
       PYTHON: python
+      PLAYWRIGHT_BROWSERS_PATH: /tmp/paper-options-playwright
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +45,21 @@ jobs:
 
       - name: Install dashboard dependencies
         run: make ci-web-deps
+
+      - name: Read the installed Playwright version
+        id: playwright
+        working-directory: web
+        run: |
+          version=$(node -p 'require("playwright-core/package.json").version')
+          test -n "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Chromium shell from main
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: playwright-headless-ubuntu-26.04-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
 
       - name: Prove UTC range regression rejects the defective baseline
         run: make ci-prove-timestamp
@@ -100,3 +116,10 @@ jobs:
             web/.e2e/results
             output/playwright
           if-no-files-found: warn
+
+      - name: Seed Chromium shell cache from main
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
