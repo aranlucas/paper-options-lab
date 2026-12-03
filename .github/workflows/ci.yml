@@ -59,6 +59,10 @@ jobs:
           grep 'OverflowError' /tmp/baseline.log
 
       - parallel:
+          - name: Install shared headless Chromium
+            # Both browser suites use the headless shell from playwright-core.
+            run: npm --prefix web exec -- playwright-core install --with-deps --only-shell chromium
+
           - name: Test accounting and local API
             run: python -m unittest discover -s test -v
 
@@ -86,9 +90,6 @@ jobs:
           - name: Build local dashboard
             run: npm --prefix web run build
 
-      - name: Install browser
-        run: npm --prefix web exec -- playwright-core install --with-deps chromium
-
       - name: Prove fixture race regression rejects the defective baseline
         run: |
           cp web/src/app.tsx /tmp/fixed-app.tsx
@@ -115,9 +116,6 @@ jobs:
           dashboard_pid=$!
           trap 'kill "$dashboard_pid"' EXIT
           BROWSER_TEST=1 npm --prefix web test
-
-      - name: Install e2e engine browser
-        run: npm --prefix web exec -- e2e-web install chromium --with-deps
 
       - name: Test deterministic e2e risk journey
         env:
