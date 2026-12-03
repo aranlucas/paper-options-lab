@@ -40,26 +40,23 @@ The [roadmap](ROADMAP.md) records proposed learning and research priorities.
 
 ## Development checks
 
-```sh
-.venv/bin/python -m unittest discover -s test -v
-npm --prefix web run lint
-npm --prefix web test
-npm --prefix web run format:check
-npm --prefix web run check
-npm --prefix web run build
-git diff --check
-```
-
-For browser regression, build the dashboard and start the plain loopback server
-above, then run the existing Vitest integration check:
+Run the full CI checks from a clone with Git history, Python 3.14, Node 26, and port
+8792 free. Use a disposable checkout if you are also editing the dashboard or
+pricing schema. The historical proofs temporarily replace those two files and
+restore them on exit.
 
 ```sh
-npm --prefix web exec -- playwright-core install --only-shell chromium
-BROWSER_TEST=1 npm --prefix web test
+python3.14 -m venv .venv
+make ci-python-deps ci-web-deps
+make ci-browser-install
+make -j2 ci
 ```
 
-On a fresh Ubuntu installation, add `--with-deps` to install Chromium's system
-libraries. GitHub CI uses the libraries already present on its Ubuntu 26.04
-image and runs this check against the built dashboard. It exercises
-imports, error recovery, risk controls, selection, export, mobile layout and stale
-import isolation; it overwrites captures in `output/playwright/`.
+On a fresh Ubuntu installation, use
+`make ci-browser-install PLAYWRIGHT_SYSTEM_DEPS=--with-deps` to provision
+Chromium's OS packages as well. The GitHub Ubuntu 26.04 image includes these
+libraries. The browser checks write captures to `output/playwright/` and the e2e JSON and JUnit reports
+to `web/.e2e/`.
+
+For quicker feedback, `make -j2 ci-checks` runs the unit suites, fixture and
+offline provider validation, lint, format, typecheck, and dashboard build.
