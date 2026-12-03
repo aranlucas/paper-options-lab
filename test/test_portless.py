@@ -3,12 +3,11 @@ import json
 import os
 import threading
 import unittest
-from http.server import HTTPServer
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from options_lab.fixtures import START, fixture, iso
-from options_lab.server import Handler, portless_origin
+from options_lab.server import Handler, LoopbackHTTPServer, portless_origin
 
 
 class QuietHandler(Handler):
@@ -19,7 +18,7 @@ class QuietHandler(Handler):
 class PortlessHTTPTests(unittest.TestCase):
     def setUp(self):
         self.origin = "https://feature.paper-options-lab.localhost"
-        self.server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        self.server = LoopbackHTTPServer(0, QuietHandler)
         with patch.dict(os.environ, {"PORTLESS_URL": self.origin}):
             self.server.public_origin = portless_origin()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
