@@ -1,0 +1,58 @@
+amends "hk:/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stage = true
+    stash = "git"
+    steps {
+      ["format"] {
+        glob = List("web/**/*.{css,html,js,json,ts,tsx}", "test/**/*.{js,json,ts,tsx}")
+        check = "web/node_modules/.bin/oxfmt --check --config web/oxfmt.config.ts -- {{files}}"
+        fix = "web/node_modules/.bin/oxfmt --write --config web/oxfmt.config.ts -- {{files}}"
+      }
+      ["lint"] {
+        depends = List("format")
+        glob = "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+        check = "npm --prefix web run lint -- --threads=2 {{files}}"
+      }
+    }
+  }
+
+  ["pre-push"] {
+    steps {
+      ["ci"] {
+        env {
+          ["PUSH_UPDATES"] = "{{ hook_stdin }}"
+        }
+        check = #"""
+          bash -eu -o pipefail -c '
+            scratch=$(mktemp -d)
+            trap "git worktree remove --force \"$scratch/candidate\" 2>/dev/null || :; rmdir \"$scratch\"" EXIT
+
+            verify() (
+              git worktree add --quiet --detach "$scratch/candidate" "$1"
+              cd "$scratch/candidate"
+              python3.14 -m venv .venv
+              make -j2 ci-python-deps ci-web-deps
+              make ci-browser-install
+              CI=1 make -j2 ci
+            )
+
+            if [ -z "$PUSH_UPDATES" ]; then
+              verify "${HK_TO_REF:-HEAD}"
+              exit
+            fi
+
+            while read -r local_ref sha _; do
+              if [ -n "$sha" ] && [ "$local_ref" != "(delete)" ]; then
+                verify "$sha"
+                git worktree remove --force "$scratch/candidate"
+              fi
+            done <<< "$PUSH_UPDATES"
+          '
+          """#
+      }
+    }
+  }
+}

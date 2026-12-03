@@ -60,3 +60,8 @@ to `web/.e2e/`.
 
 For quicker feedback, `make -j2 ci-checks` runs the unit suites, fixture and
 offline provider validation, lint, format, typecheck, and dashboard build.
+
+Install hk 2.15 and run `hk install` after setting up the development
+dependencies. The pre-commit hook formats and lints staged dashboard files.
+Pre-push runs `make ci` on each commit being pushed in a disposable worktree
+with its own pinned Python and npm dependencies.
