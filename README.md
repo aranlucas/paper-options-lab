@@ -54,10 +54,12 @@ For browser regression, build the dashboard and start the plain loopback server
 above, then run the existing Vitest integration check:
 
 ```sh
-npm --prefix web exec -- playwright-core install chromium
+npm --prefix web exec -- playwright-core install --only-shell chromium
 BROWSER_TEST=1 npm --prefix web test
 ```
 
-CI installs Chromium and runs this check against the built dashboard. It exercises
+On a fresh Ubuntu installation, add `--with-deps` to install Chromium's system
+libraries. GitHub CI uses the libraries already present on its Ubuntu 26.04
+image and runs this check against the built dashboard. It exercises
 imports, error recovery, risk controls, selection, export, mobile layout and stale
 import isolation; it overwrites captures in `output/playwright/`.
