@@ -17,7 +17,7 @@ concurrency:
 jobs:
   ci:
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -60,8 +60,8 @@ jobs:
 
       - parallel:
           - name: Install shared headless Chromium
-            # Both browser suites use the headless shell from playwright-core.
-            run: npm --prefix web exec -- playwright-core install --with-deps --only-shell chromium
+            # GitHub's Ubuntu 26.04 image supplies the Chromium system libraries.
+            run: npm --prefix web exec -- playwright-core install --only-shell chromium
 
           - name: Test accounting and local API
             run: python -m unittest discover -s test -v
