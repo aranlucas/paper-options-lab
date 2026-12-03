@@ -2,10 +2,9 @@ import http.client
 import json
 import threading
 import unittest
-from http.server import HTTPServer
 
 from options_lab.fixtures import START, fixture, iso
-from options_lab.server import Handler
+from options_lab.server import Handler, LoopbackHTTPServer
 from options_lab.marketdata import convert_marketdata
 from options_lab.provider_fixtures import marketdata_fixture
 
@@ -18,7 +17,7 @@ class QuietHandler(Handler):
 class LocalAPITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server=HTTPServer(("127.0.0.1",0),QuietHandler)
+        cls.server=LoopbackHTTPServer(0,QuietHandler)
         cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True)
         cls.thread.start()
 

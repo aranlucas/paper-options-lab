@@ -3,6 +3,7 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import urlparse, urlsplit
 
 from .engine import compare, policy_from_dict, replay
@@ -16,6 +17,17 @@ MAX_BODY = 2 * 1024 * 1024
 def portless_origin():
     """Return the origin Portless assigned to this process, if any."""
     return os.environ.get("PORTLESS_URL", "").rstrip("/") or None
+
+
+class LoopbackHTTPServer(HTTPServer):
+    def __init__(self, port, handler):
+        super().__init__(("127.0.0.1", port), handler)
+
+    def server_bind(self):
+        # HTTPServer otherwise resolves the loopback address through the host resolver.
+        TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -102,7 +114,7 @@ def serve(port=8792):
     if not 1024 <= port <= 65535:
         raise ValueError("port must be between 1024 and 65535")
     public_origin = portless_origin()
-    server = HTTPServer(("127.0.0.1", port), Handler)  # single worker, bounded CPU; no QuantLib shared globals
+    server = LoopbackHTTPServer(port, Handler)  # single worker, bounded CPU; no QuantLib shared globals
     server.public_origin = public_origin
     print(f"Paper-only local dashboard: {public_origin or f'http://127.0.0.1:{port}'}", flush=True)
     server.timeout = 10
