@@ -125,7 +125,10 @@ def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
     reasons += [f"LONG:{r}" for r in quote_reasons(long, snapshot, at, policy, quantity)]
     reasons += [f"SHORT:{r}" for r in quote_reasons(short, snapshot, at, policy, quantity)]
     for field in ("kind", "expires_at", "multiplier", "exercise", "settlement", "last_trade_at"):
-        if long[field] != short[field]:
+        left, right = long[field], short[field]
+        if field in ("expires_at", "last_trade_at"):
+            left, right = timestamp(left), timestamp(right)
+        if left != right:
             reasons.append(f"MISMATCH_{field.upper()}")
     if long["id"] == short["id"] or (long["kind"] == "call" and long["strike"] >= short["strike"]) or (long["kind"] == "put" and long["strike"] <= short["strike"]):
         reasons.append("NOT_A_DEBIT_VERTICAL")
@@ -207,8 +210,9 @@ def compare(data, at, policy=Policy(), quantity=1, snapshot_id=None):
     if snapshot_reasons(snapshot, at):
         result["error"] = snapshot_reasons(snapshot, at)[0]
         return result
+    expiries = {q["id"]: timestamp(q["expires_at"]) for q in snapshot["contracts"]}
     for a, b in combinations(sorted(snapshot["contracts"], key=lambda q: q["id"]), 2):
-        if a["kind"] != b["kind"] or a["expires_at"] != b["expires_at"] or a["strike"] == b["strike"]:
+        if a["kind"] != b["kind"] or expiries[a["id"]] != expiries[b["id"]] or a["strike"] == b["strike"]:
             continue
         long, short = sorted((a, b), key=lambda q: q["strike"], reverse=a["kind"] == "put")
         result["candidates"].append(evaluate_pair(long, short, snapshot, at, policy, quantity))
