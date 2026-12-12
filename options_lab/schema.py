@@ -113,8 +113,10 @@ def validate_dataset(data):
                 raise InputError("invalid option kind, exercise or settlement")
             if type(quote["adjusted"]) is not bool:
                 raise InputError("adjusted must be boolean")
-            for field in ("expires_at", "last_trade_at", "quote_at", "liquidity_at"):
-                timestamp(quote[field])
+            expiry = timestamp(quote["expires_at"])
+            last_trade = timestamp(quote["last_trade_at"])
+            timestamp(quote["quote_at"])
+            timestamp(quote["liquidity_at"])
             number(quote["strike"], f"{qp}.strike", .001, 100000)
             number(quote["multiplier"], f"{qp}.multiplier", 1, 1000, integer=True)
             for field in ("bid", "ask"):
@@ -122,7 +124,10 @@ def validate_dataset(data):
             for field in ("bid_size", "ask_size", "volume", "open_interest"):
                 number(quote[field], f"{qp}.{field}", 0, 100000000, optional=True, integer=True)
             number(quote["iv"], f"{qp}.iv", .0001, 5, optional=True)
-            identity = (snap["underlying"],) + tuple(quote[field] for field in ("kind", "strike", "expires_at", "last_trade_at", "exercise", "settlement", "multiplier", "adjusted"))
+            identity = (
+                snap["underlying"], quote["kind"], quote["strike"], expiry, last_trade,
+                quote["exercise"], quote["settlement"], quote["multiplier"], quote["adjusted"],
+            )
             if quote["id"] in identities and identities[quote["id"]] != identity:
                 raise InputError(f"contract identity changed across snapshots: {quote['id']}")
             identities[quote["id"]] = identity

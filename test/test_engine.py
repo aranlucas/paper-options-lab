@@ -139,6 +139,32 @@ class RiskTests(unittest.TestCase):
         self.assertIsNone(pending["equity"])
         self.assertGreater(pending["reserved_risk"],0)
 
+    def test_equivalent_contract_offsets_preserve_saved_replay(self):
+        path = Path(__file__).resolve().parent.parent / "fixtures" / "rally.json"
+        data = load_json(path.read_text())
+        expected = replay(data)
+        short = next(q for q in data["snapshots"][0]["contracts"] if q["id"] == "DEMO-call-105")
+        # The same 20:00 UTC instant as the other leg and the later snapshot.
+        short["expires_at"] = short["last_trade_at"] = "2026-11-01T15:00:00-05:00"
+        reopened = load_json(json.dumps(data))
+        self.assertEqual(replay(reopened), expected)
+        self.assertEqual(reopened, data)
+
+    def test_compare_includes_legs_with_equivalent_contract_offsets(self):
+        self.data["snapshots"] = [self.snapshot]
+        self.short["expires_at"] = self.short["last_trade_at"] = "2026-11-01T15:00:00-05:00"
+        candidates = compare(self.data, START)["candidates"]
+        self.assertIn("DEMO-call-100|DEMO-call-105", [c["id"] for c in candidates if c["eligible"]])
+
+    def test_changed_contract_instants_still_rejected(self):
+        for field, seconds in (("expires_at", 1), ("last_trade_at", -1)):
+            with self.subTest(field=field):
+                self.short[field] = iso(EXPIRY + timedelta(seconds=seconds))
+                self.assertIn(f"MISMATCH_{field.upper()}", self.pair()["reasons"])
+                with self.assertRaisesRegex(InputError, "contract identity changed"):
+                    validate_dataset(self.data)
+                self.short[field] = iso(EXPIRY)
+
     def test_replay_cutoff_excludes_future_events_and_does_not_mutate_input(self):
         original = deepcopy(self.data)
         before = replay(self.data, through=iso(START))
