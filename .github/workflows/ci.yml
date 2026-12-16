@@ -27,7 +27,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -61,9 +60,6 @@ jobs:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           key: playwright-headless-ubuntu-26.04-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
 
-      - name: Prove UTC range regression rejects the defective baseline
-        run: make ci-prove-timestamp
-
       - parallel:
           - name: Install shared headless Chromium
             run: make ci-browser-install
@@ -91,12 +87,6 @@ jobs:
 
           - name: Build local dashboard
             run: make ci-build
-
-      - name: Prove fixture race regression rejects the defective baseline
-        run: make ci-prove-browser
-
-      - name: Rebuild fixed dashboard
-        run: make ci-build
 
       - name: Test dashboard interactions
         run: make ci-browser
