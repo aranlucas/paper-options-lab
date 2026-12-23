@@ -64,96 +64,131 @@ def spread_greeks(long, short, snapshot, at, quantity):
     return {key: (models[0][key] - models[1][key]) * scale for key in ("delta", "gamma", "theta", "vega")}
 
 
-def snapshot_reasons(snapshot, at):
-    result = []
+def decision(reason, observed, limit):
+    return {"reason": reason, "observed": observed, "limit": limit}
+
+
+def snapshot_trace(snapshot, at):
     as_of = timestamp(snapshot["as_of"])
     available = timestamp(snapshot["available_at"])
     spot_at = timestamp(snapshot["spot_at"])
-    if as_of > at or available > at or spot_at > as_of or available < as_of:
-        result.append("LOOKAHEAD_OR_INVALID_AVAILABILITY")
-    return result
+    for observed, limit in ((as_of, at), (available, at), (spot_at, as_of), (as_of, available)):
+        if observed > limit:
+            return [decision("LOOKAHEAD_OR_INVALID_AVAILABILITY", observed.isoformat(), limit.isoformat())]
+    return []
 
 
-def quote_reasons(quote, snapshot, at, policy, quantity, entry=True):
-    reasons = []
+def snapshot_reasons(snapshot, at):
+    return [item["reason"] for item in snapshot_trace(snapshot, at)]
+
+
+def quote_trace(quote, snapshot, at, policy, quantity, entry=True, prefix=""):
+    trace = []
+
+    def reject(reason, observed, limit):
+        trace.append(decision(prefix + reason, observed, limit))
+
     as_of = timestamp(snapshot["as_of"])
     quote_at = timestamp(quote["quote_at"])
     liq_at = timestamp(quote["liquidity_at"])
     expiry = timestamp(quote["expires_at"])
     last_trade = timestamp(quote["last_trade_at"])
     if quote["exercise"] != "european":
-        reasons.append("EARLY_ASSIGNMENT_UNSUPPORTED")
+        reject("EARLY_ASSIGNMENT_UNSUPPORTED", quote["exercise"], "european")
     if quote["settlement"] != "cash":
-        reasons.append("PHYSICAL_DELIVERY_UNSUPPORTED")
+        reject("PHYSICAL_DELIVERY_UNSUPPORTED", quote["settlement"], "cash")
     if quote["adjusted"]:
-        reasons.append("ADJUSTED_DELIVERABLE_UNSUPPORTED")
-    if quote_at > as_of or liq_at > as_of:
-        reasons.append("FUTURE_QUOTE_OR_LIQUIDITY")
-    if (at - quote_at).total_seconds() > policy.max_quote_age_seconds:
-        reasons.append("STALE_QUOTE")
-    if (at - timestamp(snapshot["spot_at"])).total_seconds() > policy.max_quote_age_seconds:
-        reasons.append("STALE_UNDERLYING")
-    if (at - liq_at).total_seconds() > policy.max_liquidity_age_seconds:
-        reasons.append("STALE_LIQUIDITY")
+        reject("ADJUSTED_DELIVERABLE_UNSUPPORTED", "adjusted", "standard")
+    if max(quote_at, liq_at) > as_of:
+        reject("FUTURE_QUOTE_OR_LIQUIDITY", max(quote_at, liq_at).isoformat(), as_of.isoformat())
+    for reason, instant, limit in (
+        ("STALE_QUOTE", quote_at, policy.max_quote_age_seconds),
+        ("STALE_UNDERLYING", timestamp(snapshot["spot_at"]), policy.max_quote_age_seconds),
+        ("STALE_LIQUIDITY", liq_at, policy.max_liquidity_age_seconds),
+    ):
+        age = (at - instant).total_seconds()
+        if age > limit:
+            reject(reason, age, limit)
     if last_trade > expiry:
-        reasons.append("INVALID_TRADING_CUTOFF")
-    if at >= last_trade or at >= expiry:
-        reasons.append("CONTRACT_NOT_TRADABLE")
+        reject("INVALID_TRADING_CUTOFF", last_trade.isoformat(), expiry.isoformat())
+    if at >= min(last_trade, expiry):
+        reject("CONTRACT_NOT_TRADABLE", at.isoformat(), f"before {min(last_trade, expiry).isoformat()}")
     dte = (expiry - at).total_seconds() / 86400
     if entry and not policy.min_dte <= dte <= policy.max_dte:
-        reasons.append("DTE_OUTSIDE_WINDOW")
+        reject("DTE_OUTSIDE_WINDOW", dte, f"{policy.min_dte}–{policy.max_dte} days")
     bid, ask = quote["bid"], quote["ask"]
     if bid is None or ask is None:
-        reasons.append("MISSING_QUOTE")
+        reject("MISSING_QUOTE", None, "bid and ask required")
     elif bid <= 0 or ask < bid:
-        reasons.append("ZERO_OR_CROSSED_MARKET")
-    elif ask - bid > policy.max_spread_points or (ask - bid) / ((ask + bid) / 2) > policy.max_spread_fraction:
-        reasons.append("WIDE_SPREAD")
+        reject("ZERO_OR_CROSSED_MARKET", f"bid {bid}, ask {ask}", "0 < bid ≤ ask")
+    elif ask - bid > policy.max_spread_points:
+        reject("WIDE_SPREAD", f"{ask - bid} points", f"{policy.max_spread_points} points")
+    else:
+        fraction = (ask - bid) / ((ask + bid) / 2)
+        if fraction > policy.max_spread_fraction:
+            reject("WIDE_SPREAD", f"{fraction * 100}%", f"{policy.max_spread_fraction * 100}%")
     if quote["volume"] is None or quote["open_interest"] is None:
-        reasons.append("MISSING_LIQUIDITY")
-    elif quote["volume"] < policy.min_volume or quote["open_interest"] < policy.min_open_interest:
-        reasons.append("LOW_LIQUIDITY")
-    if quote["bid_size"] is None or quote["ask_size"] is None or min(quote["bid_size"] or 0, quote["ask_size"] or 0) < quantity:
-        reasons.append("INSUFFICIENT_DISPLAYED_SIZE")
+        reject("MISSING_LIQUIDITY", None, "volume and open interest required")
+    elif quote["volume"] < policy.min_volume:
+        reject("LOW_LIQUIDITY", quote["volume"], f"volume ≥ {policy.min_volume}")
+    elif quote["open_interest"] < policy.min_open_interest:
+        reject("LOW_LIQUIDITY", quote["open_interest"], f"open interest ≥ {policy.min_open_interest}")
+    sizes = quote["bid_size"], quote["ask_size"]
+    size = None if None in sizes else min(sizes)
+    if size is None or size < quantity:
+        reject("INSUFFICIENT_DISPLAYED_SIZE", size, quantity)
     if quote["iv"] is None:
-        reasons.append("MISSING_IV")
-    return reasons
+        reject("MISSING_IV", None, "IV required")
+    return trace
+
+
+def quote_reasons(quote, snapshot, at, policy, quantity, entry=True):
+    return [item["reason"] for item in quote_trace(quote, snapshot, at, policy, quantity, entry)]
 
 
 def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
-    reasons = snapshot_reasons(snapshot, at)
-    reasons += [f"LONG:{r}" for r in quote_reasons(long, snapshot, at, policy, quantity)]
-    reasons += [f"SHORT:{r}" for r in quote_reasons(short, snapshot, at, policy, quantity)]
+    trace = snapshot_trace(snapshot, at)
+    trace += quote_trace(long, snapshot, at, policy, quantity, prefix="LONG:")
+    trace += quote_trace(short, snapshot, at, policy, quantity, prefix="SHORT:")
     for field in ("kind", "expires_at", "multiplier", "exercise", "settlement", "last_trade_at"):
         left, right = long[field], short[field]
         if field in ("expires_at", "last_trade_at"):
             left, right = timestamp(left), timestamp(right)
         if left != right:
-            reasons.append(f"MISMATCH_{field.upper()}")
+            trace.append(decision(f"MISMATCH_{field.upper()}", short[field], long[field]))
     if long["id"] == short["id"] or (long["kind"] == "call" and long["strike"] >= short["strike"]) or (long["kind"] == "put" and long["strike"] <= short["strike"]):
-        reasons.append("NOT_A_DEBIT_VERTICAL")
-    if abs((timestamp(long["quote_at"]) - timestamp(short["quote_at"])).total_seconds()) > policy.max_quote_skew_seconds:
-        reasons.append("ASYNCHRONOUS_LEGS")
+        order = "long < short" if long["kind"] == "call" else "long > short"
+        trace.append(decision("NOT_A_DEBIT_VERTICAL", f"{long['strike']} / {short['strike']}", f"distinct legs, {order}"))
+    skew = abs((timestamp(long["quote_at"]) - timestamp(short["quote_at"])).total_seconds())
+    if skew > policy.max_quote_skew_seconds:
+        trace.append(decision("ASYNCHRONOUS_LEGS", skew, policy.max_quote_skew_seconds))
     if type(quantity) is not int or quantity < 1 or quantity > policy.max_quantity:
-        reasons.append("QUANTITY_LIMIT")
+        trace.append(decision("QUANTITY_LIMIT", quantity, policy.max_quantity))
     result = {
         "id": f"{long['id']}|{short['id']}", "long_id": long["id"], "short_id": short["id"],
         "kind": long["kind"], "long_strike": long["strike"], "short_strike": short["strike"],
         "expires_at": long["expires_at"], "quantity": quantity, "multiplier": long["multiplier"],
-        "underlying": snapshot["underlying"], "exercise": long["exercise"], "settlement": long["settlement"], "reasons": reasons, "paper_only": True,
+        "underlying": snapshot["underlying"], "exercise": long["exercise"], "settlement": long["settlement"], "decision_trace": trace, "paper_only": True,
     }
-    if reasons:
-        result["eligible"] = False
+
+    def finish():
+        result["reasons"] = [item["reason"] for item in trace]
+        result["eligible"] = not trace
         return result
+
+    if trace:
+        return finish()
     scale = long["multiplier"] * quantity
     long_fill = long["ask"] + policy.slippage_points
     short_fill = short["bid"] - policy.slippage_points
     debit_points = long_fill - short_fill
     width = abs(long["strike"] - short["strike"])
     if short_fill < 0 or not 0 < debit_points < width:
-        reasons.append("INVALID_PACKAGE_PRICE")
-        result["eligible"] = False
-        return result
+        if short_fill < 0:
+            trace.append(decision("INVALID_PACKAGE_PRICE", short_fill, "short fill ≥ 0"))
+        else:
+            trace.append(decision("INVALID_PACKAGE_PRICE", debit_points, f"0 < debit < {width}"))
+        return finish()
     debit = money(debit_points * scale)
     entry_fees = money(2 * quantity * policy.fee_per_contract)
     reserve_fees = money(2 * quantity * max(policy.fee_per_contract, policy.settlement_fee_per_contract))
@@ -161,16 +196,16 @@ def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
     years = (timestamp(long["expires_at"]) - at).total_seconds() / (365 * 86400)
     greeks = {key: round(value, 6) for key, value in spread_greeks(long, short, snapshot, at, quantity).items()}
     if max_loss > policy.max_loss_per_position:
-        reasons.append("POSITION_RISK_LIMIT")
+        trace.append(decision("POSITION_RISK_LIMIT", max_loss, policy.max_loss_per_position))
     if abs(greeks["delta"]) > policy.max_abs_delta:
-        reasons.append("DELTA_LIMIT")
+        trace.append(decision("DELTA_LIMIT", abs(greeks["delta"]), policy.max_abs_delta))
     if max_loss > policy.capital:
-        reasons.append("CAPITAL_LIMIT")
+        trace.append(decision("CAPITAL_LIMIT", max_loss, policy.capital))
     settlement_fees = money(2 * quantity * policy.settlement_fee_per_contract)
     total_expiry_cost = money(debit + entry_fees + settlement_fees)
     break_even = long["strike"] + (1 if long["kind"] == "call" else -1) * total_expiry_cost / scale
     result.update({
-        "eligible": not reasons, "debit": debit, "entry_fees": entry_fees,
+        "debit": debit, "entry_fees": entry_fees,
         "reserved_exit_fees": reserve_fees, "settlement_fees": settlement_fees,
         "max_loss": max_loss, "expiry_max_loss": total_expiry_cost,
         "expiry_max_profit": money(width * scale - total_expiry_cost),
@@ -184,7 +219,7 @@ def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
     upper = max(snapshot["spot"] * 1.12, long["strike"] + width * 2, short["strike"] + width * 2)
     grid = sorted(set([max(.001, lower + (upper - lower) * i / 60) for i in range(61)] + [long["strike"], short["strike"], break_even]))
     result["payoff"] = [{"spot": round(spot, 4), "pnl": money((intrinsic(long["kind"], spot, long["strike"]) - intrinsic(short["kind"], spot, short["strike"])) * scale - total_expiry_cost)} for spot in grid]
-    return result
+    return finish()
 
 
 def latest_snapshot(data, at):

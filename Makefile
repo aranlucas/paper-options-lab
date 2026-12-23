@@ -28,6 +28,7 @@ ci-web-deps:
 
 ci-browser-install:
 	$(WEB_NPM) exec -- playwright-core install $(PLAYWRIGHT_SYSTEM_DEPS) --only-shell chromium
+	node web/node_modules/@e2e-dev/web/node_modules/playwright-core/cli.js install $(PLAYWRIGHT_SYSTEM_DEPS) --only-shell chromium
 
 ci-python:
 	$(PYTHON) -m unittest discover -s test -v

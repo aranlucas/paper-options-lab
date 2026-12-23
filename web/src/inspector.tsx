@@ -4,6 +4,22 @@ import { num, reason, usd } from "./types";
 
 type InspectorProps = { candidate?: Candidate; spot: number };
 
+function decisionValue(code: string, value: number | string | null) {
+  if (value === null) {
+    return "missing";
+  }
+
+  if (code === "POSITION_RISK_LIMIT" || code === "CAPITAL_LIMIT") {
+    return `$${value}`;
+  }
+
+  if (code.includes(":STALE_") || code === "ASYNCHRONOUS_LEGS") {
+    return `${value} s`;
+  }
+
+  return value;
+}
+
 export default function Inspector({ candidate: c, spot }: InspectorProps) {
   if (!c) {
     return (
@@ -33,9 +49,21 @@ export default function Inspector({ candidate: c, spot }: InspectorProps) {
         <div className="reasons">
           <h3>Why it was rejected</h3>
           <ul>
-            {c.reasons.map((r) => (
-              <li key={r}>{reason(r)}</li>
-            ))}
+            {c.reasons.map((r) => {
+              const detail = c.decision_trace?.find((item) => item.reason === r);
+
+              return (
+                <li key={r}>
+                  {reason(r)}
+                  {detail && (
+                    <div className="decision">
+                      Observed <strong>{decisionValue(r, detail.observed)}</strong> · Limit{" "}
+                      <strong>{decisionValue(r, detail.limit)}</strong>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

@@ -553,6 +553,11 @@ summary {
   font-size: 12px;
   color: #906219;
 }
+.reasons .decision {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .ledger-section {
   padding: 28px 0 25px;
   border-bottom: 1px solid var(--line);

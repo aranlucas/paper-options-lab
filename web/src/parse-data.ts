@@ -18,6 +18,8 @@ const datasetSchema = z.looseObject({
   events: z.array(z.unknown()),
 });
 
+const decisionValue = z.union([z.number(), z.string()]);
+
 const candidateSchema = z.looseObject({
   id: z.string(),
   long_id: z.string(),
@@ -31,6 +33,15 @@ const candidateSchema = z.looseObject({
   quantity: z.number(),
   multiplier: z.number(),
   reasons: z.array(z.string()),
+  decision_trace: z
+    .array(
+      z.object({
+        reason: z.string(),
+        observed: decisionValue.nullable(),
+        limit: decisionValue,
+      }),
+    )
+    .optional(),
   eligible: z.boolean(),
   debit: z.number().optional(),
   entry_fees: z.number().optional(),

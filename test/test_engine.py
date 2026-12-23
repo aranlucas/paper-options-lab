@@ -85,6 +85,26 @@ class RiskTests(unittest.TestCase):
                 c=self.pair();self.assertFalse(c["eligible"]);self.assertIn(f"LONG:{expected}",c["reasons"])
                 self.long[field]=original
 
+    def test_trace_preserves_leg_age_missing_size_and_zero_size(self):
+        self.long.update(quote_at=iso(START-timedelta(seconds=180)), ask_size=None)
+        self.short["bid_size"] = 0
+        candidate = self.pair(Policy(max_quote_age_seconds=90))
+        self.assertEqual(candidate["decision_trace"], [
+            {"reason": "LONG:STALE_QUOTE", "observed": 180, "limit": 90},
+            {"reason": "LONG:INSUFFICIENT_DISPLAYED_SIZE", "observed": None, "limit": 1},
+            {"reason": "SHORT:INSUFFICIENT_DISPLAYED_SIZE", "observed": 0, "limit": 1},
+            {"reason": "ASYNCHRONOUS_LEGS", "observed": 180, "limit": 5},
+        ])
+
+    def test_trace_uses_reserved_loss_and_active_caps(self):
+        self.assertEqual(self.pair()["decision_trace"], [])
+        candidate = self.pair(Policy(max_loss_per_position=200, capital=150))
+        self.assertEqual(candidate["reasons"], ["POSITION_RISK_LIMIT", "CAPITAL_LIMIT"])
+        self.assertEqual(candidate["decision_trace"], [
+            {"reason": "POSITION_RISK_LIMIT", "observed": 200.07, "limit": 200},
+            {"reason": "CAPITAL_LIMIT", "observed": 200.07, "limit": 150},
+        ])
+
     def test_timestamp_checks_and_stale_underlying(self):
         self.long["quote_at"]=iso(START+timedelta(seconds=1))
         self.assertIn("LONG:FUTURE_QUOTE_OR_LIQUIDITY",self.pair()["reasons"])
