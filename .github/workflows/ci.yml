@@ -39,19 +39,22 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
-      - name: Install pricing wheel
-        run: make ci-python-deps
+      - parallel:
+          - name: Install pricing wheel
+            run: make ci-python-deps
 
-      - name: Install dashboard dependencies
-        run: make ci-web-deps
+          - name: Install dashboard dependencies
+            run: make ci-web-deps
 
-      - name: Read the installed Playwright version
+      - name: Read dashboard and e2e Playwright versions
         id: playwright
         working-directory: web
         run: |
           version=$(node -p 'require("playwright-core/package.json").version')
+          e2e_version=$(node -p 'require(require.resolve("playwright-core/package.json", { paths: ["./node_modules/@e2e-dev/web"] })).version')
           test -n "$version"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          test -n "$e2e_version"
+          printf 'version=%s\n' "$version-$e2e_version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Chromium shell from main
         id: browser-cache
