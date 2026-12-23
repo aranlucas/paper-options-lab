@@ -39,6 +39,28 @@ describe("analysis boundary", () => {
     expect(parseAnalysis(JSON.stringify(report))).toEqual(report);
   });
 
+  it("accepts a missing observation but rejects an unrenderable limit", () => {
+    const comparison = analysis.comparison;
+
+    const reportWithLimit = (limit: string | boolean) => {
+      const entry = { reason: "SHORT:MISSING_QUOTE", observed: null, limit };
+
+      const candidate = {
+        ...comparison.candidates[0],
+        eligible: false,
+        reasons: [entry.reason],
+        decision_trace: [entry],
+      };
+
+      return { ...analysis, comparison: { ...comparison, candidates: [candidate] } };
+    };
+
+    const report = reportWithLimit("bid and ask required");
+
+    expect(parseAnalysis(JSON.stringify(report))).toEqual(report);
+    expect(() => parseAnalysis(JSON.stringify(reportWithLimit(false)))).toThrow("limit");
+  });
+
   it("rejects malformed candidate arrays", () => {
     const report = { ...analysis, comparison: { ...analysis.comparison, candidates: [false] } };
 

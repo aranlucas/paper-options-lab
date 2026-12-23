@@ -43,16 +43,23 @@ export default async function browserQA(page) {
   await page.getByLabel("Show rejected", { exact: true }).check();
   check((await page.locator(".spread-table tbody tr").count()) > 3, "Rejected toggle");
 
-  const rejected = page
-    .locator(".spread-table tr")
-    .filter({ has: page.locator(".rejected") })
-    .first();
-
-  await rejected.getByRole("button").click();
+  await page.getByRole("button", { name: /^Call 95 \/ 105 / }).click();
   check(
     await page.getByRole("heading", { name: "Why it was rejected" }).isVisible(),
     "Rejection inspector",
   );
+  const reasons = page.locator(".inspector .reasons");
+  check(
+    (await reasons.innerText()).includes("Observed $516.41 · Limit $500"),
+    "Reserved loss trace",
+  );
+  await page.getByRole("button", { name: "Put spreads", exact: true }).click();
+  await page.getByRole("button", { name: /^Put 100 \/ 85 / }).click();
+  check(
+    (await reasons.innerText()).includes("Observed missing · Limit bid and ask required"),
+    "Missing quote trace",
+  );
+  await page.getByRole("button", { name: "Call spreads", exact: true }).click();
   await page.getByLabel("Max loss / position ($)", { exact: true }).fill("50");
   check(
     (await page.getByRole("alert").innerText()) ===
