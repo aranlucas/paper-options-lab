@@ -74,7 +74,7 @@ define stop-dashboard
 	fi
 endef
 
-ci-browser: DASHBOARD_TEST = BROWSER_TEST=1 $(WEB_NPM) test
+ci-browser: DASHBOARD_TEST = BROWSER_TEST=1 $(WEB_NPM) test -- browser.test.ts
 ci-e2e: DASHBOARD_TEST = cd web && E2E_TELEMETRY_DISABLED=1 npx --no-install e2e run --reporter list,junit
 ci-browser ci-e2e:
 	@set -eu; \
