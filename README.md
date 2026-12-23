@@ -40,10 +40,7 @@ The [roadmap](ROADMAP.md) records proposed learning and research priorities.
 
 ## Development checks
 
-Run the full CI checks from a clone with Git history, Python 3.14, Node 26, and port
-8792 free. Use a disposable checkout if you are also editing the dashboard or
-pricing schema. The historical proofs temporarily replace those two files and
-restore them on exit.
+Run the full CI checks with Python 3.14, Node 26, and port 8792 free.
 
 ```sh
 python3.14 -m venv .venv

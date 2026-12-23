@@ -26,3 +26,10 @@ Before hand-writing general-purpose code, use a well-maintained library: activel
 - Protect contracts, not incidental internal structure.
 - Distinguish temporary development scaffolding from checks worth maintaining.
 - Never delete or weaken a failing test just to make the suite pass.
+
+## Local verification
+
+After the [development setup](README.md#development-checks), run `make -j2 ci`
+(about 15 seconds on macOS). It runs the CI checks against local data and
+refreshes tracked screenshots in `output/playwright/`. It doesn't exercise
+hosted runner setup, browser caching, or artifact uploads.
