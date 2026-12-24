@@ -1,9 +1,10 @@
 """Loopback-only HTTP server. Offline computations and static assets only."""
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
+from threading import Lock
 from urllib.parse import urlparse, urlsplit
 
 from .engine import compare, policy_from_dict, replay
@@ -12,6 +13,7 @@ from .schema import InputError, keys, load_json, timestamp, validate_dataset
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY = 2 * 1024 * 1024
+ANALYSIS_LOCK = Lock()  # one analysis at a time, bounded CPU
 
 
 def portless_origin():
@@ -19,7 +21,8 @@ def portless_origin():
     return os.environ.get("PORTLESS_URL", "").rstrip("/") or None
 
 
-class LoopbackHTTPServer(HTTPServer):
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    # One thread per connection, so an idle browser socket cannot stall other requests.
     def __init__(self, port, handler):
         super().__init__(("127.0.0.1", port), handler)
 
@@ -101,10 +104,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             request = load_json(self.rfile.read(length))
             keys(request, ("dataset", "at", "quantity", "policy"), (), "request")
-            data = validate_dataset(request["dataset"])
-            policy = policy_from_dict(request["policy"])
-            timestamp(request["at"])
-            result = {"comparison": compare(data, request["at"], policy, request["quantity"]), "replay": replay(data, policy)}
+            with ANALYSIS_LOCK:
+                data = validate_dataset(request["dataset"])
+                policy = policy_from_dict(request["policy"])
+                timestamp(request["at"])
+                result = {"comparison": compare(data, request["at"], policy, request["quantity"]), "replay": replay(data, policy)}
             self.send(200, result)
         except (InputError, ValueError, TypeError, OverflowError) as exc:
             self.send(400, {"error": str(exc)})
@@ -114,7 +118,7 @@ def serve(port=8792):
     if not 1024 <= port <= 65535:
         raise ValueError("port must be between 1024 and 65535")
     public_origin = portless_origin()
-    server = LoopbackHTTPServer(port, Handler)  # single worker, bounded CPU; no QuantLib shared globals
+    server = LoopbackHTTPServer(port, Handler)
     server.public_origin = public_origin
     print(f"Paper-only local dashboard: {public_origin or f'http://127.0.0.1:{port}'}", flush=True)
     server.timeout = 10
