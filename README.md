@@ -16,7 +16,7 @@ npm --prefix web run build
 make dev
 ```
 
-`make dev` runs the server through [Portless](https://github.com/vercel-labs/portless), a `web/` dev dependency. Open the URL printed by the server: normally <https://paper-options-lab.localhost>, with a branch prefix in worktrees. The first run may ask for `sudo` to bind port 443 and trust a local certificate. The server binds loopback only, runs one worker, and computes on demand. Stop it with Ctrl+C. Rebuild the dashboard after frontend edits.
+Open the URL printed by the server, normally <https://paper-options-lab.localhost>. The first run may ask for `sudo` so [Portless](https://github.com/vercel-labs/portless) can bind port 443 and trust a local certificate. Rebuild the dashboard after frontend edits.
 
 To use plain loopback without Portless, run `.venv/bin/python -m options_lab serve --port 8792` and open <http://127.0.0.1:8792>.
 
@@ -30,13 +30,11 @@ To use plain loopback without Portless, run `.venv/bin/python -m options_lab ser
 .venv/bin/python -m options_lab compare --input fixtures/rally.json --at 2026-10-02T14:00:00Z
 ```
 
-`--quantity` affects comparison; replay uses the quantities in dataset events. `--policy path.json` supplies a subset of the fields in [`Policy`](options_lab/engine.py). `--at` controls comparison and defaults to the synthetic fixture entry instant; always specify it for imported data. Replay processes the full planned dataset by default, including future scenario events. CLI `--through` produces an as-of replay, excludes later events, and recognizes settlement only when available by that instant. Reports go to stdout; redirects are explicit local writes.
+Always specify `--at` for imported data; it defaults to the synthetic fixture's entry instant. Replay processes future scenario events too unless `--through` sets a cutoff. `--policy path.json` supplies a subset of the fields in [`Policy`](options_lab/engine.py).
 
-The dataset's paper events are plans, not recommendations. Eligible means only that a pair passed deterministic filters; it does not predict profitability or assure real fills. The model assumes atomic packages and European cash settlement and cannot represent equity-option assignment or stock delivery. Read the [research and modeling limits](docs/research.md) before interpreting results.
+Use [`fixtures/rally.json`](fixtures/rally.json) as the example for dashboard JSON imports. `import-marketdata --input <export> --metadata <manifest>` converts saved MarketData-shaped exports offline (see the example pairs in [`fixtures/providers/`](fixtures/providers)), and its output is always observation-only. Feed labels, provenance and usage rights are not verified. Do not include credentials or financial account data.
 
-For dashboard JSON imports, use the [schema contract](docs/import-schema.md). For saved provider-shaped exports, follow the [offline MarketData adapter guide](docs/marketdata-import.md). The adapter makes no API calls and requires no token. Its output is always observation-only: comparison and replay block fills even with relaxed quote-age limits. Provider fixtures contain fictional DEMO contracts, not vendor observations. Imported feed labels, provenance and usage rights require independent verification.
-
-The [roadmap](ROADMAP.md) records proposed learning and research priorities.
+Paper events are plans, not recommendations. Eligible means only that a pair passed deterministic filters; it does not predict profitability or assure real fills. The model cannot represent equity-option assignment or stock delivery. Read the [research and modeling limits](docs/research.md) before interpreting results.
 
 ## Development checks
 
@@ -45,20 +43,8 @@ Run the full CI checks with Python 3.14, Node 26, and port 8792 free.
 ```sh
 python3.14 -m venv .venv
 make ci-python-deps ci-web-deps
-make ci-browser-install
+make ci-browser-install   # fresh Ubuntu: add PLAYWRIGHT_SYSTEM_DEPS=--with-deps
 make -j2 ci
 ```
 
-On a fresh Ubuntu installation, use
-`make ci-browser-install PLAYWRIGHT_SYSTEM_DEPS=--with-deps` to provision
-Chromium's OS packages as well. The GitHub Ubuntu 26.04 image includes these
-libraries. The browser checks write captures to `output/playwright/` and the e2e JSON and JUnit reports
-to `web/.e2e/`.
-
-For quicker feedback, `make -j2 ci-checks` runs the unit suites, fixture and
-offline provider validation, lint, format, typecheck, and dashboard build.
-
-Install hk 2.15 and run `hk install` after setting up the development
-dependencies. The pre-commit hook formats and lints staged dashboard files.
-Pre-push runs `make ci` on each commit being pushed in a disposable worktree
-with its own pinned Python and npm dependencies.
+For the Git hooks, install hk 2.15 and run `hk install`.
