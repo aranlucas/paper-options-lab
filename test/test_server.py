@@ -1,5 +1,6 @@
 import http.client
 import json
+import socket
 import threading
 import unittest
 
@@ -37,6 +38,12 @@ class LocalAPITests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(data["execution"],"absent")
         self.assertTrue(data["paper_only"])
+
+    def test_idle_connection_does_not_block_other_requests(self):
+        # Browsers may open a spare connection and send nothing on it.
+        with socket.create_connection(("127.0.0.1",self.server.server_port)):
+            status,_=self.request("/api/health")
+        self.assertEqual(status,200)
 
     def test_no_order_endpoint(self):
         status,_=self.request("/api/order","POST",'{}',{"Content-Type":"application/json"})
