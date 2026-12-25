@@ -3,15 +3,20 @@ import math
 
 import QuantLib as ql
 
+from .schema import InputError
+
 
 def analytical(kind, spot, strike, years, iv, rate, dividend_yield):
     if years <= 0:
         raise ValueError("Greeks require positive time to expiration")
-    forward = spot * math.exp((rate - dividend_yield) * years)
-    calculator = ql.BlackCalculator(
-        ql.PlainVanillaPayoff(ql.Option.Call if kind == "call" else ql.Option.Put, strike),
-        forward, iv * math.sqrt(years), math.exp(-rate * years),
-    )
+    try:
+        forward = spot * math.exp((rate - dividend_yield) * years)
+        calculator = ql.BlackCalculator(
+            ql.PlainVanillaPayoff(ql.Option.Call if kind == "call" else ql.Option.Put, strike),
+            forward, iv * math.sqrt(years), math.exp(-rate * years),
+        )
+    except (OverflowError, RuntimeError) as exc:  # QuantLib reports bad inputs as RuntimeError
+        raise InputError(f"inputs are outside the pricing model's range: {exc}") from exc
     return {
         "price": calculator.value(),
         "delta": calculator.delta(spot),

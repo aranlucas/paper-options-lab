@@ -1,6 +1,9 @@
 import http.client
 import json
+import os
 import socket
+import subprocess
+import sys
 import threading
 import unittest
 
@@ -90,6 +93,35 @@ class LocalAPITests(unittest.TestCase):
         self.assertEqual(status,404)
         status,_=self.request("/.venv/pyvenv.cfg")
         self.assertEqual(status,404)
+
+    def test_input_beyond_the_pricing_model_gets_an_error_response(self):
+        for rate,dividend_yield in ((.5,.5),(0,.5),(.5,0)):
+            with self.subTest(rate=rate,dividend_yield=dividend_yield):
+                dataset=fixture("rally")
+                dataset["events"]=dataset["settlements"]=[]
+                for snapshot in dataset["snapshots"]:
+                    snapshot.update(rate=rate,dividend_yield=dividend_yield)
+                    for quote in snapshot["contracts"]:
+                        quote["expires_at"]=quote["last_trade_at"]="9990-01-01T00:00:00Z"
+                body=json.dumps({"dataset":dataset,"at":iso(START),"quantity":1,"policy":{"max_dte":10000000}})
+                status,data=self.request("/api/analyze","POST",body,{"Content-Type":"application/json"})
+                self.assertEqual(status,400)
+                self.assertIn("outside the pricing model's range",data["error"])
+
+
+class ServeCommandTests(unittest.TestCase):
+    def serve(self,port):
+        environment={key:value for key,value in os.environ.items() if key not in ("PORT","PORTLESS_URL")}
+        return subprocess.run([sys.executable,"-m","options_lab","serve","--port",str(port)],capture_output=True,text=True,timeout=30,check=False,env=environment)
+
+    def test_unusable_port_is_a_one_line_error(self):
+        with socket.create_server(("127.0.0.1",0)) as busy:
+            for port,reason in ((busy.getsockname()[1],"in use"),(80,"between 1024 and 65535"),(70000,"between 1024 and 65535")):
+                with self.subTest(port=port):
+                    result=self.serve(port)
+                    self.assertEqual(result.returncode,2)
+                    self.assertIn(reason,result.stderr)
+                    self.assertNotIn("Traceback",result.stderr)
 
 
 if __name__ == "__main__":
