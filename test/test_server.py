@@ -6,7 +6,9 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 
+from options_lab.__main__ import main as options_lab_main
 from options_lab.fixtures import START, fixture, iso
 from options_lab.server import Handler, LoopbackHTTPServer
 from options_lab.marketdata import convert_marketdata
@@ -122,6 +124,11 @@ class ServeCommandTests(unittest.TestCase):
                     self.assertEqual(result.returncode,2)
                     self.assertIn(reason,result.stderr)
                     self.assertNotIn("Traceback",result.stderr)
+
+    def test_a_failure_while_running_keeps_its_traceback(self):
+        with patch("sys.argv",["options_lab","serve","--port","8792"]),patch("options_lab.server.open_server"),patch("options_lab.server.serve",side_effect=OSError("lost")):
+            with self.assertRaisesRegex(OSError,"lost"):
+                options_lab_main()
 
 
 if __name__ == "__main__":
