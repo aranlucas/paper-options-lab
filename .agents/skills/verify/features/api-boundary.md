@@ -25,11 +25,11 @@ Preconditions: Doctor has passed and the helpers are pasted.
    v_code -H 'Origin: http://evil.example' -H 'Content-Type: application/json' -d '{}' "$URL/api/analyze"
    ```
 
-2. Break it: the wrong type, a body over 2 MiB, and a request without data. Expect `415`, `413`, `400`.
+2. Break it: the wrong type, a body that says it is over 2 MiB, and a request without data. Expect `415`, `413`, `400`.
 
    ```sh
    v_code -d '{}' "$URL/api/analyze"
-   head -c 2097153 /dev/zero | v_code -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- "$URL/api/analyze"
+   v_code -m 10 -H 'Content-Type: application/json' -H 'Content-Length: 2097153' -d '{}' "$URL/api/analyze"
    v_code -H 'Content-Type: application/json' -d '{"dataset":{},"at":"x","quantity":1,"policy":{}}' "$URL/api/analyze"
    ```
 

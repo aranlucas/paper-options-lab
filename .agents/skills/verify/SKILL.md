@@ -19,21 +19,21 @@ EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; mkdir -p "$EVIDENCE"; EVIDENCE=$(cd "
 v_env() { exec env -i PATH="$PATH" HOME="${RUN:?}/home" TMPDIR="$RUN/tmp" LANG=en_US.UTF-8 PORTLESS_STATE_DIR="$RUN/portless" PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 PORTLESS_PORT="$PROXY" "$@"; }
 v_iso() { (cd "${COPY:?}" && v_env "$@" < /dev/null); }
 v_portless() { v_iso "$COPY/web/node_modules/.bin/portless" "$@"; }
-v_files() { (cd "$REPO" && comm -23 <(git ls-files -co --exclude-standard | sort -u) <(git ls-files -d | sort -u) | awk '/\.env\.(schema|example)$/ || !/(^|\/)\.env[^\/]*$/'); }
+v_files() { (cd "$REPO" && comm -23 <(git -c core.quotePath=false ls-files -co --exclude-standard | sort -u) <(git -c core.quotePath=false ls-files -d | sort -u) | awk '/\.env\.(schema|example)$/ || !/(^|\/)\.env[^\/]*$/'); }
 v_sums() { (cd "$1" && tr '\n' '\0' < "$RUN/files" | xargs -0 shasum 2>&1); }
-v_procs() { ps -axww -o pid=,command= | awk -v run="${RUN:?}/" 'index($0, run) && !/awk -v run/ { print $1 }'; }   # every process started from this run's folder
+v_procs() { ps -axww -o pid=,command= | awk -v run="${RUN:?}/" 'index($0, run) && !/awk -v run/ { print $1 }'; }
 v_build() {
   v_iso uv venv --python 3.14 .venv && v_iso uv pip install --python .venv/bin/python --only-binary :all: -r requirements.txt &&
     v_iso make ci-web-deps ci-build && v_iso npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27
 }
 v_launch() {
   [ -f "$REPO/options_lab/server.py" ] && mkdir "$RUN/home" "$RUN/tmp" "$COPY" && v_files > "$RUN/files" || return 1
-  tar -C "$REPO" -cf - -T "$RUN/files" | tar -xf - -C "$COPY" && v_build > "$EVIDENCE/build.log" 2>&1 || { tail -20 "$EVIDENCE/build.log"; return 1; }
+  tar -C "$REPO" -cf "$RUN/copy.tar" -T "$RUN/files" && tar -xf "$RUN/copy.tar" -C "$COPY" && v_build > "$EVIDENCE/build.log" 2>&1 || { tail -20 "$EVIDENCE/build.log"; return 1; }
   PROXY=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); URL=http://verify.options-lab.localhost:$PROXY
   (cd "$COPY" && v_env "$COPY/web/node_modules/.bin/portless" run --no-worktree --name verify.options-lab "$COPY/.venv/bin/python" -m options_lab serve) > "$EVIDENCE/server.log" 2>&1 < /dev/null & APP=$!
   for i in $(seq 60); do curl -sf -o /dev/null "$URL/" && return; kill -0 $APP 2> /dev/null || break; sleep 0.5; done; tail "$EVIDENCE/server.log"; return 1
 }
-v_launch; echo "launch $?"
+v_launch; echo "launch $?"; printf 'RUN=%q REPO=%q EVIDENCE=%q\n' "$RUN" "$REPO" "$EVIDENCE"
 ```
 
 `launch 0` means something answers. Doctor proves that it is this build. After any other result, clean up and stop.
@@ -63,9 +63,10 @@ Paste the helpers from [features/README.md](features/README.md), then run the fi
 
 ## Clean up
 
-Works after a crash or Ctrl-C too. It stops only processes started from this run's folder.
+Works after a crash or Ctrl-C too. It stops only processes started from this run's folder. In a new shell, first paste the `RUN=` line that Launch printed.
 
 ```sh
+v_procs() { ps -axww -o pid=,command= | awk -v run="${RUN:?}/" 'index($0, run) && !/awk -v run/ { print $1 }'; }
 v_clean() {
   [ -f "${RUN:-/nonexistent}/.verify-options-lab" ] || { echo "nothing to clean up"; return; }
   CHECKED=; for i in $(seq 40); do [ -z "$(v_procs)" ] && break; v_procs | xargs kill $([ "$i" -gt 20 ] && echo -9) 2> /dev/null; sleep 0.5; done

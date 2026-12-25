@@ -24,7 +24,7 @@ Preconditions: Doctor has passed and the helpers are pasted.
    v_lab replay --scenario rally | jq -c '[.ledger[].action]'
    ```
 
-2. Check one trade by hand. `expected` is the cash that the ledger's own debits, fees and credits give. Expect `true`.
+2. Check one trade by hand. `expected` is the cash that the ledger's own debits, fees and credits give. Expect `true`, and `10271.99` for both: the short leg must lower the settlement.
 
    ```sh
    v_lab replay --scenario rally | jq -c '([.ledger[] | (.credit // 0) - (.debit // 0) - (if .action == "PAPER_OPENED" then .fees else 0 end)] | add + 10000) as $expected | {cash, $expected, same: ((.cash - $expected) | fabs < 0.005)}'
