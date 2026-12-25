@@ -114,13 +114,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {"error": str(exc)})
 
 
-def serve(port=8792):
+def open_server(port=8792):
     if not 1024 <= port <= 65535:
         raise ValueError("port must be between 1024 and 65535")
     public_origin = portless_origin()
     server = LoopbackHTTPServer(port, Handler)
     server.public_origin = public_origin
-    print(f"Paper-only local dashboard: {public_origin or f'http://127.0.0.1:{port}'}", flush=True)
+    return server
+
+
+def serve(server):
+    print(f"Paper-only local dashboard: {server.public_origin or f'http://127.0.0.1:{server.server_port}'}", flush=True)
     server.timeout = 10
     try:
         server.serve_forever()

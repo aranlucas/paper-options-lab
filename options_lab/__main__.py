@@ -40,8 +40,12 @@ def main():
     if args.metadata is not None and not provider:
         parser.error("--metadata is supported only by MarketData conversion")
     if args.command == "serve":
-        from .server import serve
-        serve(args.port)
+        from .server import open_server, serve
+        try:
+            server = open_server(args.port)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"Cannot start the dashboard on port {args.port}: {exc}\n")
+        serve(server)
         return
     try:
         if provider:
