@@ -35,8 +35,17 @@ for(const [,p,d] of read("lsof","-nP","-a","-u",String(process.getuid()),"-d","c
 for(const [,p,c] of read("ps","-axww","-o","pid=,lstart=,command=").matchAll(/^ *(\d+) +(.{24} +.+)$/gm)) ps.set(p,c)
 for(const p of [me,shell]) if(!ps.has(p)||!cwd.has(p)) throw Error("incomplete inspection")
 const fs=require("fs"), file=r+"/portless/proxy.pid"
-const proxy=fs.existsSync(file) ? fs.readFileSync(file,"utf8").trim() : ""
-if(fs.existsSync(file) && !/^[1-9]\d*$/.test(proxy)) throw Error("invalid proxy PID")
+let proxy
+try { proxy=fs.readFileSync(file,"utf8").trim(); if(!proxy || proxy===app) throw Error("invalid proxy PID") }
+catch(e) { if(e.code!=="ENOENT") throw e; proxy="" }
+for(const p of [app,proxy]){
+  if(p==="") continue
+  if(!/^[1-9]\d*$/.test(p) || Number(p)>2147483647) throw Error("invalid PID")
+  if(ps.has(p) || cwd.has(p)) continue
+  try { process.kill(Number(p),0) }
+  catch(e) { if(e.code==="ESRCH") continue; throw e }
+  throw Error("incomplete inspection: "+p)
+}
 const owners=[]
 for(const p of new Set([...cwd.keys(),...ps.keys()])){
   const id=ps.get(p), cmd=id?.slice(24).trimStart()||"", d=cwd.get(p)
