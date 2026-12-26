@@ -88,6 +88,8 @@ const initialScenario = "rally";
 export function useWorkspace() {
   const [scenario, setScenario] = useState(initialScenario);
   const [dataset, setDataset] = useState<Dataset>();
+  // The last file that parsed, so choosing it again restores it after a rejected replacement.
+  const [imported, setImported] = useState<Dataset>();
   const [at, setAt] = useState("");
   const [controls, setControls] = useState(defaults);
   const [result, setResult] = useState<Result>({ status: "loading" });
@@ -202,6 +204,17 @@ export function useWorkspace() {
     setDataset(undefined);
     setError("");
     setResult({ status: "loading" });
+
+    if (name === "imported" && imported) {
+      requests.current.fixture?.abort();
+      const time = imported.snapshots[0].as_of;
+      setDataset(imported);
+      setAt(time);
+      startAnalysis(imported, time, controls, replaceRequest(requests.current, "comparison"));
+
+      return;
+    }
+
     loadFixture(name, at, controls);
   }
 
@@ -219,6 +232,7 @@ export function useWorkspace() {
 
       const time = data.snapshots[0].as_of;
       setScenario("imported");
+      setImported(data);
       setDataset(data);
       setAt(time);
       setError("");
@@ -229,6 +243,8 @@ export function useWorkspace() {
     load().catch((failure) => {
       if (!signal.aborted) {
         setError(failure instanceof Error ? failure.message : "Invalid JSON import");
+        // Leave no scenario selected, so choosing any dataset again is a real change.
+        setScenario("");
         setDataset(undefined);
       }
     });
@@ -238,6 +254,7 @@ export function useWorkspace() {
     scenarios,
     scenario,
     dataset,
+    imported,
     at,
     controls,
     analysis: result.status === "ready" ? result.analysis : undefined,
