@@ -25,6 +25,7 @@ export default function App() {
     scenarios,
     scenario,
     dataset,
+    imported,
     at,
     controls,
     analysis,
@@ -110,9 +111,12 @@ export default function App() {
                   {label}
                 </option>
               ))}
-              {scenario === "imported" && (
-                <option value="imported">Imported · {dataset?.source.name}</option>
+              {scenario === "" && (
+                <option value="" disabled>
+                  Choose a dataset
+                </option>
               )}
+              {imported && <option value="imported">Imported · {imported.source.name}</option>}
             </select>
           </label>
           <div className="dataset-meta">

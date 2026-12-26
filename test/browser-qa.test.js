@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 /** @param {import("playwright-core").Page} page */
@@ -142,6 +143,32 @@ export default async function browserQA(page) {
   check(
     await page.getByRole("button", { name: "Compare & replay", exact: true }).isDisabled(),
     "Invalid imports cannot be analyzed",
+  );
+  const dataset = page.getByLabel("Dataset", { exact: true });
+  check((await dataset.inputValue()) !== "rally", "Rejected import leaves Rally selectable");
+  await dataset.selectOption("rally");
+  await page.getByText("6 eligible", { exact: true }).waitFor();
+  check(!(await page.getByRole("alert").count()), "Reselecting Rally clears the import error");
+
+  const file = page.locator("input[type=file]");
+  const invalid = { name: "retry.json", mimeType: "application/json", buffer: Buffer.from("{") };
+  await file.setInputFiles(invalid);
+  await page.getByRole("alert").waitFor();
+  check(!(await page.locator(".ledger").count()), "Rejected import hides the previous ledger");
+  await file.setInputFiles({
+    ...invalid,
+    buffer: await readFile(new URL("../fixtures/stale.json", import.meta.url)),
+  });
+  await page.getByText("0 eligible", { exact: true }).waitFor();
+  check((await dataset.inputValue()) === "imported", "Corrected file replaces the rejected import");
+  check(!(await page.getByRole("alert").count()), "Successful retry clears the import error");
+  await file.setInputFiles(invalid);
+  await page.getByRole("alert").waitFor();
+  await dataset.selectOption("imported");
+  await page.getByText("0 eligible", { exact: true }).waitFor();
+  check(
+    (await page.locator(".ledger tbody").innerText()).includes("stale quote"),
+    "The last valid import can be restored after a failed replacement",
   );
   await page.getByLabel("Dataset", { exact: true }).selectOption("flat");
   await page.getByText("6 eligible", { exact: true }).waitFor({ state: "visible" });
