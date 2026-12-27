@@ -4,6 +4,8 @@ A local options risk workbench: compare defined-risk call/put debit spreads, ins
 
 **Paper only. No broker connectivity, account data, credentials, external inference, order submission, or live execution code.** The included scenarios are synthetic, not historical investment performance. No data subscription or deployment is required.
 
+![Green and yellow paper strips trace payoff curves across a blue drafting mat.](docs/images/cover.jpg)
+
 ## Run locally
 
 Python 3.11+, Node 24+ (the development version is in [.node-version](.node-version)), and an official QuantLib wheel for your platform. Python dependencies are pinned in [requirements.txt](requirements.txt); no C++ compilation is needed.

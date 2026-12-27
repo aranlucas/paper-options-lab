@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
             if not file.is_relative_to(root) or not file.is_file():
                 self.send(404, {"error": "asset not found; run npm run build in web"})
                 return
-            types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+            types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png"}
             self.send(200, file.read_bytes(), types.get(file.suffix, "application/octet-stream"))
 
     def do_POST(self):
