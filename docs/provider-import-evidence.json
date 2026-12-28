@@ -38,6 +38,7 @@
           "screen_reasons": [
             "MISSING_IV",
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -60,6 +61,7 @@
           "screen_reasons": [
             "MISSING_IV",
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -82,6 +84,7 @@
           "screen_reasons": [
             "MISSING_IV",
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -104,6 +107,7 @@
           "screen_reasons": [
             "MISSING_IV",
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -169,6 +173,7 @@
           ],
           "screen_reasons": [
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -190,6 +195,7 @@
           ],
           "screen_reasons": [
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -211,6 +217,7 @@
           ],
           "screen_reasons": [
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]
@@ -232,6 +239,7 @@
           ],
           "screen_reasons": [
             "OBSERVATION_ONLY_DATA",
+            "STALE_OPEN_INTEREST",
             "STALE_QUOTE",
             "STALE_UNDERLYING"
           ]

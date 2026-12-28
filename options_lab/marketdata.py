@@ -147,8 +147,12 @@ def convert_marketdata(packet, manifest, audit_at=None):
     source = {**manifest["source"], "observation_only": True}
     dataset = validate_dataset({"schema_version": 1, "source": source, "snapshots": [snapshot], "settlements": [], "events": []})
     at = timestamp(audit_at) if audit_at is not None else retrieved
+    policy = Policy()
+    stale_oi = oi_at is not None and at - oi_at > timedelta(seconds=policy.max_liquidity_age_seconds)
     for row, audit in zip(rows, audits):
-        reasons = ["OBSERVATION_ONLY_DATA", *quote_reasons(row, snapshot, at, Policy(), 1)]
+        reasons = ["OBSERVATION_ONLY_DATA", *quote_reasons(row, snapshot, at, policy, 1)]
+        if stale_oi and row["open_interest"] is not None:
+            reasons.append("STALE_OPEN_INTEREST")
         if at < retrieved:
             reasons.append("SNAPSHOT_NOT_YET_AVAILABLE")
         if at < as_of:
