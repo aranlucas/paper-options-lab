@@ -71,6 +71,26 @@ class MarketDataTests(unittest.TestCase):
         self.packet["ask"] = [1] * 4
         self.assertIn("ZERO_OR_CROSSED_MARKET", self.convert()["audit"]["contracts"][0]["screen_reasons"])
 
+    def test_audit_ages_open_interest_separately_from_session_volume(self):
+        self.packet["openInterest"][1] = None
+        result = self.convert()
+        rows = result["audit"]["contracts"]
+        self.assertIn("STALE_OPEN_INTEREST", rows[0]["screen_reasons"])
+        self.assertNotIn("STALE_LIQUIDITY", rows[0]["screen_reasons"])
+        self.assertIn("MISSING_LIQUIDITY", rows[1]["screen_reasons"])
+        self.assertNotIn("STALE_OPEN_INTEREST", rows[1]["screen_reasons"])
+        quote = result["dataset"]["snapshots"][0]["contracts"][0]
+        self.assertEqual(quote["liquidity_at"], result["audit"]["quote_as_of"])
+
+    def test_open_interest_age_uses_audit_time_and_inclusive_limit(self):
+        published = timestamp(self.meta["open_interest_available_at"])
+        limit = published + timedelta(seconds=Policy().max_liquidity_age_seconds)
+        for offset in (0, 1):
+            with self.subTest(seconds_after_limit=offset):
+                at = (limit + timedelta(seconds=offset)).isoformat()
+                reasons = self.convert(at)["audit"]["contracts"][0]["screen_reasons"]
+                self.assertEqual("STALE_OPEN_INTEREST" in reasons, offset > 0)
+
     def test_crossed_wide_and_insufficient_size_are_diagnosed(self):
         self.packet["bid"][0] = 100
         self.packet["ask"][1] = 100
