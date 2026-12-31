@@ -103,8 +103,6 @@ const scenarioSchema = z.object({ id: z.string(), label: z.string() });
 
 export type Scenario = z.infer<typeof scenarioSchema>;
 
-export type Source = z.infer<typeof sourceSchema>;
-
 export type Dataset = z.infer<typeof datasetSchema>;
 
 export type Candidate = z.infer<typeof candidateSchema>;

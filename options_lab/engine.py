@@ -242,8 +242,9 @@ def compare(data, at, policy=Policy(), quantity=1, snapshot_id=None):
         result["error"] = "NO_AVAILABLE_CHAIN"
         return result
     result["spot"] = snapshot["spot"]
-    if snapshot_reasons(snapshot, at):
-        result["error"] = snapshot_reasons(snapshot, at)[0]
+    reasons = snapshot_reasons(snapshot, at)
+    if reasons:
+        result["error"] = reasons[0]
         return result
     expiries = {q["id"]: timestamp(q["expires_at"]) for q in snapshot["contracts"]}
     for a, b in combinations(sorted(snapshot["contracts"], key=lambda q: q["id"]), 2):

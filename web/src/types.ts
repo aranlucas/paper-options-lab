@@ -1,4 +1,4 @@
-export type { Scenario, Source, Dataset, Candidate, LedgerRow, Analysis } from "./parse-data";
+export type { Scenario, Dataset, Candidate, LedgerRow, Analysis } from "./parse-data";
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
