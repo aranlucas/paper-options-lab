@@ -250,6 +250,4 @@ export default async function browserQA(page) {
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.evaluate(() => window.scrollTo(0, 0));
   check(errors.length === 0, `Browser errors: ${errors.join("; ")}`);
-
-  return { passed: true, checks: 24, desktop: "1440×1050", mobile: "390×844", pageErrors: errors };
 }
