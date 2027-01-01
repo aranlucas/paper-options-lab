@@ -42,7 +42,7 @@ QuantLib's [official BlackCalculator header](https://github.com/lballabio/QuantL
 
 ## Deterministic assumptions and limits
 
-- Entry: long at ask plus configurable adverse slippage; short at bid minus slippage. Per-contract fees apply to both legs. No midpoint fills. Debit must be strictly positive and below strike width.
+- Entry: long at ask plus configurable adverse slippage; short at bid minus slippage. Per-contract fees apply to both legs. No midpoint fills. Debit must be strictly positive and below strike width. If fees then exceed the remaining width, every settlement value loses and no break-even is reported.
 - Close: reverse bid/ask and adverse slippage, both-leg fees. Atomic package exit must have nonnegative credit within strike width, otherwise it is rejected with no fill. This permits a loss bound but can leave the paper position open. No legging or stock position is simulated.
 - Risk: reserve entry debit, entry fees and the greater of close/settlement fees. Portfolio limits use the sum of individual worst losses without correlation offsets. Existing gross absolute delta is refreshed from current visible quotes before new entries; unavailable marks reject new entries. Limits gate entries; changing markets do not trigger automatic liquidation.
 - Liquidity thresholds and illustrative fee/risk defaults live in [`Policy`](../options_lab/engine.py). Passing them is a screening heuristic, not proof of executable liquidity or a broker fee quote.

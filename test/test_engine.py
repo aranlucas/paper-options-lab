@@ -85,6 +85,40 @@ class RiskTests(unittest.TestCase):
                 c=self.pair();self.assertFalse(c["eligible"]);self.assertIn(f"LONG:{expected}",c["reasons"])
                 self.long[field]=original
 
+    def test_spread_limits_are_inclusive_at_exact_decimal_prices(self):
+        for bid, ask, wider in ((3.0, 3.6, 3.61), (.7, .9, .91)):
+            with self.subTest(bid=bid, ask=ask):
+                self.short.update(bid=bid, ask=ask)
+                self.assertNotIn("SHORT:WIDE_SPREAD", self.pair()["reasons"])
+                self.short["ask"] = wider
+                self.assertIn("SHORT:WIDE_SPREAD", self.pair()["reasons"])
+
+    def test_debit_equal_to_strike_width_is_rejected(self):
+        policy = Policy(max_loss_per_position=1000)
+        self.short.update(strike=101, bid=.17, ask=.18)
+        self.long.update(bid=1.1, ask=1.13)
+        self.assertEqual(self.pair(policy)["reasons"], ["INVALID_PACKAGE_PRICE"])
+        self.long["ask"] = 1.12
+        self.assertEqual(self.pair(policy)["debit"], 99)
+
+    def test_break_even_is_absent_when_costs_exceed_the_strike_width(self):
+        self.short.update(strike=101, bid=1, ask=1.05)
+        self.long.update(bid=1.9, ask=1.95)
+        candidate = self.pair()
+        self.assertEqual(candidate["expiry_max_profit"], -.4)
+        self.assertNotIn("break_even", candidate)
+        self.assertTrue(all(point["pnl"] < 0 for point in candidate["payoff"]))
+
+    def test_close_accepts_an_exactly_zero_package_exit(self):
+        data = fixture("vol-crush")
+        quotes = {q["id"]: q for q in data["snapshots"][1]["contracts"]}
+        quotes["DEMO-call-105"].update(bid=.23, ask=.26)
+        for bid, action in ((.3, "PAPER_CLOSED"), (.29, "PAPER_REJECTED")):
+            with self.subTest(bid=bid):
+                quotes["DEMO-call-100"].update(bid=bid, ask=.34)
+                row = next(r for r in replay(data)["ledger"] if r.get("position_id") == "paper-001" and r["action"] != "PAPER_OPENED")
+                self.assertEqual(row["action"], action)
+
     def test_trace_preserves_leg_age_missing_size_and_zero_size(self):
         self.long.update(quote_at=iso(START-timedelta(seconds=180)), ask_size=None)
         self.short["bid_size"] = 0
