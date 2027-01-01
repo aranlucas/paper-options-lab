@@ -7,6 +7,11 @@ from .pricing import analytical, intrinsic
 from .schema import InputError, number, timestamp, validate_dataset
 
 
+def exact(value):
+    # Quoted decimals have no exact float form, so limits are compared as written.
+    return Decimal(str(value))
+
+
 def money(value):
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
@@ -121,12 +126,12 @@ def quote_trace(quote, snapshot, at, policy, quantity, entry=True, prefix=""):
         reject("MISSING_QUOTE", None, "bid and ask required")
     elif bid <= 0 or ask < bid:
         reject("ZERO_OR_CROSSED_MARKET", f"bid {bid}, ask {ask}", "0 < bid ≤ ask")
-    elif ask - bid > policy.max_spread_points:
-        reject("WIDE_SPREAD", f"{ask - bid} points", f"{policy.max_spread_points} points")
+    elif (spread := exact(ask) - exact(bid)) > exact(policy.max_spread_points):
+        reject("WIDE_SPREAD", f"{float(spread)} points", f"{policy.max_spread_points} points")
     else:
-        fraction = (ask - bid) / ((ask + bid) / 2)
-        if fraction > policy.max_spread_fraction:
-            reject("WIDE_SPREAD", f"{fraction * 100}%", f"{policy.max_spread_fraction * 100}%")
+        fraction = spread / ((exact(ask) + exact(bid)) / 2)
+        if fraction > exact(policy.max_spread_fraction):
+            reject("WIDE_SPREAD", f"{float(fraction * 100)}%", f"{policy.max_spread_fraction * 100}%")
     if quote["volume"] is None or quote["open_interest"] is None:
         reject("MISSING_LIQUIDITY", None, "volume and open interest required")
     elif quote["volume"] < policy.min_volume:
@@ -179,10 +184,11 @@ def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
     if trace:
         return finish()
     scale = long["multiplier"] * quantity
-    long_fill = long["ask"] + policy.slippage_points
-    short_fill = short["bid"] - policy.slippage_points
-    debit_points = long_fill - short_fill
-    width = abs(long["strike"] - short["strike"])
+    slippage = exact(policy.slippage_points)
+    long_fill = float(exact(long["ask"]) + slippage)
+    short_fill = float(exact(short["bid"]) - slippage)
+    debit_points = float(exact(long_fill) - exact(short_fill))
+    width = float(abs(exact(long["strike"]) - exact(short["strike"])))
     if short_fill < 0 or not 0 < debit_points < width:
         if short_fill < 0:
             trace.append(decision("INVALID_PACKAGE_PRICE", short_fill, "short fill ≥ 0"))
@@ -203,21 +209,25 @@ def evaluate_pair(long, short, snapshot, at, policy, quantity=1):
         trace.append(decision("CAPITAL_LIMIT", max_loss, policy.capital))
     settlement_fees = money(2 * quantity * policy.settlement_fee_per_contract)
     total_expiry_cost = money(debit + entry_fees + settlement_fees)
-    break_even = long["strike"] + (1 if long["kind"] == "call" else -1) * total_expiry_cost / scale
+    expiry_max_profit = money(width * scale - total_expiry_cost)
     result.update({
         "debit": debit, "entry_fees": entry_fees,
         "reserved_exit_fees": reserve_fees, "settlement_fees": settlement_fees,
         "max_loss": max_loss, "expiry_max_loss": total_expiry_cost,
-        "expiry_max_profit": money(width * scale - total_expiry_cost),
-        "break_even": round(break_even, 4), "greeks": greeks,
+        "expiry_max_profit": expiry_max_profit, "greeks": greeks,
         "long_fill": long_fill, "short_fill": short_fill,
         "dte": round(years * 365, 2),
         "spread_drag": money(((long["ask"] - long["bid"]) + (short["ask"] - short["bid"])) / 2 * scale),
         "slippage_cost": money(2 * policy.slippage_points * scale),
     })
+    turning_points = [long["strike"], short["strike"]]
+    if expiry_max_profit >= 0:  # otherwise every settlement value loses
+        break_even = long["strike"] + (1 if long["kind"] == "call" else -1) * total_expiry_cost / scale
+        result["break_even"] = round(break_even, 4)
+        turning_points.append(break_even)
     lower = min(snapshot["spot"] * .88, long["strike"] - width * 2, short["strike"] - width * 2)
     upper = max(snapshot["spot"] * 1.12, long["strike"] + width * 2, short["strike"] + width * 2)
-    grid = sorted(set([max(.001, lower + (upper - lower) * i / 60) for i in range(61)] + [long["strike"], short["strike"], break_even]))
+    grid = sorted(set([max(.001, lower + (upper - lower) * i / 60) for i in range(61)] + turning_points))
     result["payoff"] = [{"spot": round(spot, 4), "pnl": money((intrinsic(long["kind"], spot, long["strike"]) - intrinsic(short["kind"], spot, short["strike"])) * scale - total_expiry_cost)} for spot in grid]
     return finish()
 
@@ -358,8 +368,8 @@ def replay(data, policy=Policy(), through=None):
                     if abs((timestamp(legs[0]["quote_at"]) - timestamp(legs[1]["quote_at"])).total_seconds()) > policy.max_quote_skew_seconds:
                         reasons.append("ASYNCHRONOUS_LEGS")
                     if not reasons:
-                        exit_points = legs[0]["bid"] - legs[1]["ask"] - 2 * policy.slippage_points
-                        width = abs(position["long_strike"] - position["short_strike"])
+                        exit_points = float(exact(legs[0]["bid"]) - exact(legs[1]["ask"]) - 2 * exact(policy.slippage_points))
+                        width = float(abs(exact(position["long_strike"]) - exact(position["short_strike"])))
                         if not 0 <= exit_points <= width:
                             reasons.append("NO_NONNEGATIVE_PACKAGE_EXIT")
             if reasons:
